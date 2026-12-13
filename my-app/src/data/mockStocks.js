@@ -56,3 +56,52 @@ export const STOCKS = {
     ],
   },
 };
+
+export async function fetchStockData(symbol, { signal } = {}) {
+  const response = await fetch(`http://127.0.0.1:8000/stock_data/${symbol}`, { signal });
+  if (!response.ok) {
+    throw new Error(`Stock API request failed (${response.status} ${response.statusText})`);
+  }
+
+  const result = await response.json();
+  if (result.ticker !== symbol || !Array.isArray(result.records) || result.records.length === 0) {
+    throw new Error(`Stock API returned invalid data for ${symbol}`);
+  }
+
+  const data = result.records.map((record) => {
+    const time = Math.floor(Date.parse(record.Datetime) / 1000);
+    const candle = {
+      time,
+      open: Number(record.Open),
+      high: Number(record.High),
+      low: Number(record.Low),
+      close: Number(record.Close),
+      volume: Number(record.Volume),
+    };
+
+    if (
+      !Number.isFinite(candle.time) ||
+      !Number.isFinite(candle.open) ||
+      !Number.isFinite(candle.high) ||
+      !Number.isFinite(candle.low) ||
+      !Number.isFinite(candle.close) ||
+      !Number.isFinite(candle.volume)
+    ) {
+      throw new Error(`Stock API returned an invalid record for ${symbol}`);
+    }
+
+    return candle;
+  });
+
+  const firstClose = data[0].close;
+  const lastClose = data[data.length - 1].close;
+  const percentChange = ((lastClose - firstClose) / firstClose) * 100;
+
+  return {
+    ...STOCKS[symbol],
+    price: lastClose,
+    change: `${percentChange >= 0 ? '+' : ''}${percentChange.toFixed(2)}%`,
+    positive: percentChange >= 0,
+    data,
+  };
+}

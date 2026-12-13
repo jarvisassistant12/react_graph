@@ -1,11 +1,30 @@
-import React, { useState } from 'react';
-import { STOCKS } from './data/mockStocks';
+import { useEffect, useState } from 'react';
+import { fetchStockData, STOCKS } from './data/mockStocks';
 import MainStockChart from './components/MainStockChart';
 import SymbolPreviewCard from './components/SymbolPreviewCard';
 
 export default function App() {
   const [selectedSymbol, setSelectedSymbol] = useState('AAPL');
-  const symbolList = Object.values(STOCKS);
+  const [stocks, setStocks] = useState(STOCKS);
+  const [stockDataError, setStockDataError] = useState('');
+  const symbolList = Object.values(stocks);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    fetchStockData('AAPL', { signal: controller.signal })
+      .then((stock) => {
+        setStocks((currentStocks) => ({ ...currentStocks, AAPL: stock }));
+        setStockDataError('');
+      })
+      .catch((error) => {
+        if (error.name !== 'AbortError') {
+          setStockDataError(error.message);
+        }
+      });
+
+    return () => controller.abort();
+  }, []);
 
   return (
     <div
@@ -21,7 +40,12 @@ export default function App() {
     >
       {/* Main Stage (Left) */}
       <div>
-        <MainStockChart stock={STOCKS[selectedSymbol]} />
+        {stockDataError && (
+          <div role="alert" style={{ color: '#ef5350', marginBottom: '12px' }}>
+            Could not load live AAPL data: {stockDataError}
+          </div>
+        )}
+        <MainStockChart stock={stocks[selectedSymbol]} />
       </div>
 
       {/* Preview Watchlist Sidebar (Right) */}
